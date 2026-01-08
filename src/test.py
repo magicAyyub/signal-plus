@@ -27,12 +27,25 @@ else:
     device = torch.device("cpu")
     logger.info("Using CPU")
 
-num_classes = 3
+# OLD: 3 classes (hello, iloveyou, thankyou)
+# num_classes = 3
+
+# NEW: 7 classes (hello, iloveyou, thankyou, eat, help, no, yes)
+num_classes = 7
+
 test_dataset = DETRData('data/test', train=False) 
 test_dataloader = DataLoader(test_dataset, shuffle=True, batch_size=4, drop_last=True) 
 
 model = DETR(num_classes=num_classes)
-model.load_pretrained_from_hf('MagicAyyub/signdetr-pretrained', '4426_model.pt', device=device)
+
+# OLD: Load pretrained model with 3 classes from HuggingFace
+# model.load_pretrained_from_hf('MagicAyyub/signdetr-pretrained', '4426_model.pt', device=device)
+
+# NEW: Load latest checkpoint from training
+checkpoint_path = 'checkpoints/99_model.pt'  # Change this to the epoch you want to test
+logger.info(f"Loading checkpoint: {checkpoint_path}")
+model.load_state_dict(load(checkpoint_path, map_location=device, weights_only=False))
+
 model.to(device)
 model.eval()
 

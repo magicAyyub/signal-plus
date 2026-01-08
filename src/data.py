@@ -21,7 +21,8 @@ class DETRData(Dataset):
         self.labels_path = os.path.join(self.path, 'labels')
         self.images_path = os.path.join(self.path, 'images')
         self.label_files = os.listdir(self.labels_path) 
-        self.labels = list(filter(lambda x: x.endswith('.txt'), self.label_files))
+        # self.labels = list(filter(lambda x: x.endswith('.txt'), self.label_files))
+        self.labels = sorted(list(filter(lambda x: x.endswith('.txt'), self.label_files)))
         self.train = train
         
         # Initialize logger
@@ -117,12 +118,12 @@ if __name__ == '__main__':
         box_classes = annotations['labels'] 
         boxes = rescale_bboxes(annotations['boxes'], (224,224))
         for box_class, bbox in zip(box_classes, boxes): 
-            if box_class != 3: 
-                xmin, ymin, xmax, ymax = bbox.detach().numpy()
-                print(xmin, ymin, xmax, ymax) 
-                ax.add_patch(plt.Rectangle((xmin, ymin), xmax - xmin, ymax - ymin, fill=False, color=(0.000, 0.447, 0.741), linewidth=3))
-                text = f'{CLASSES[box_class]}'
-                ax.text(xmin, ymin, text, fontsize=15, bbox=dict(facecolor='yellow', alpha=0.5))
+            # if box_class != 3: 
+            xmin, ymin, xmax, ymax = bbox.detach().numpy()
+            print(xmin, ymin, xmax, ymax) 
+            ax.add_patch(plt.Rectangle((xmin, ymin), xmax - xmin, ymax - ymin, fill=False, color=(0.000, 0.447, 0.741), linewidth=3))
+            text = f'{CLASSES[box_class]}'
+            ax.text(xmin, ymin, text, fontsize=15, bbox=dict(facecolor='yellow', alpha=0.5))
 
     fig.tight_layout() 
     plt.show()     

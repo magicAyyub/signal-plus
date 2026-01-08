@@ -32,12 +32,25 @@ if __name__ == '__main__':
     test_dataset = DETRData('data/test', train=False) 
     test_dataloader = DataLoader(test_dataset, batch_size=4, collate_fn=stacker, drop_last=True) 
 
-    num_classes = 3 
+    num_classes = 7 
     model = DETR(num_classes=num_classes)
     
-    # Load pretrained model from Hugging Face Hub
-    # To use your own model, change the repo_id to 'YOUR_USERNAME/signdetr-pretrained'
-    model.load_pretrained_from_hf('MagicAyyub/signdetr-pretrained', '4426_model.pt', device=device)
+    # Transfer Learning: Load pretrained weights (3 classes) for backbone and transformer only
+    # Classification heads are not loaded since they have different dimensions (3 vs 7 classes)
+    logger.info("Loading pretrained weights for transfer learning...")
+    pretrained_path = 'pretrained/4426_model.pt'
+    pretrained_state = load(pretrained_path, map_location='cpu', weights_only=False)
+    
+    # Filter out classification and bbox heads (incompatible dimensions)
+    model_state = model.state_dict()
+    filtered_state = {k: v for k, v in pretrained_state.items() 
+                      if k in model_state and model_state[k].shape == v.shape}
+    
+    # Load compatible weights
+    model.load_state_dict(filtered_state, strict=False)
+    logger.info(f"Loaded {len(filtered_state)}/{len(pretrained_state)} pretrained weights")
+    logger.info("Training classification heads from scratch for 7 classes")
+    
     model.to(device)
     
     model.log_model_info()
@@ -83,14 +96,25 @@ if __name__ == '__main__':
                     y = [{k: v.to(device) for k, v in t.items()} for t in y]
                     
                     try: 
-                        yhat = model(X) 
-                        yhat_classes = yhat['pred_logits'] 
-                        yhat_bb = yhat['pred_boxes'] 
-                        loss_dict = criterion(yhat, y) 
+                        yhat = model(X)
+                        
+                        # OLD: Direct loss calculation on MPS (causes issues)
+                        # yhat_classes = yhat['pred_logits'] 
+                        # yhat_bb = yhat['pred_boxes'] 
+                        # loss_dict = criterion(yhat, y)
+                        
+                        # NEW: Move outputs and targets to CPU for loss calculation (MPS compatibility)
+                        yhat_cpu = {k: v.cpu() for k, v in yhat.items()}
+                        y_cpu = [{k: v.cpu() for k, v in t.items()} for t in y]
+                        
+                        loss_dict = criterion(yhat_cpu, y_cpu) 
                         weight_dict = criterion.weight_dict
                         
                         # Ensure we sum exactly over the expected weighted keys, and keep tensor dtype
                         losses = loss_dict['labels']['loss_ce']*weight_dict['class_weighting'] + loss_dict['boxes']['loss_bbox']*weight_dict['bbox_weighting'] + loss_dict['boxes']['loss_giou']*weight_dict['giou_weighting']
+                        
+                        # Move loss back to device for backward pass
+                        losses = losses.to(device)
                         
                         # Calculate loss 
                         train_epoch_loss += losses.item() 
@@ -125,7 +149,15 @@ if __name__ == '__main__':
                         y = [{k: v.to(device) for k, v in t.items()} for t in y]
                         
                         yhat = model(X)
-                        loss_dict = criterion(yhat, y) 
+                        
+                        # OLD: Direct loss calculation on MPS (causes issues)
+                        # loss_dict = criterion(yhat, y)
+                        
+                        # NEW: Move outputs and targets to CPU for loss calculation (MPS compatibility)
+                        yhat_cpu = {k: v.cpu() for k, v in yhat.items()}
+                        y_cpu = [{k: v.cpu() for k, v in t.items()} for t in y]
+                        
+                        loss_dict = criterion(yhat_cpu, y_cpu) 
                         weight_dict = criterion.weight_dict
                         losses = loss_dict['labels']['loss_ce']*weight_dict['class_weighting'] + loss_dict['boxes']['loss_bbox']*weight_dict['bbox_weighting'] + loss_dict['boxes']['loss_giou']*weight_dict['giou_weighting']
                         

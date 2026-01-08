@@ -37,8 +37,22 @@ transforms = A.Compose(
         ]
     )
 
+# OLD: 3 classes (hello, iloveyou, thankyou)
+# model = DETR(num_classes=3)
+# model.load_pretrained_from_hf('MagicAyyub/signdetr-pretrained', '4426_model.pt', device=device)
+
+# NEW: 7 classes (hello, iloveyou, thankyou, eat, help, no, yes)
+# model = DETR(num_classes=7)
+# checkpoint_path = 'checkpoints/99_model.pt'  # Change this to the epoch you want to use
+# logger.info(f"Loading checkpoint: {checkpoint_path}")
+# model.load_state_dict(load(checkpoint_path, map_location=device, weights_only=False))
+
+# TEST: Using pretrained 3-class model to verify camera works
 model = DETR(num_classes=3)
-model.load_pretrained_from_hf('MagicAyyub/signdetr-pretrained', '4426_model.pt', device=device)
+checkpoint_path = 'pretrained/4426_model.pt'
+logger.info(f"Loading checkpoint: {checkpoint_path}")
+model.load_state_dict(load(checkpoint_path, map_location=device, weights_only=False))
+
 model.to(device)
 model.eval()
 
@@ -67,7 +81,12 @@ while cap.isOpened():
 
     probabilities = result['pred_logits'].softmax(-1)[:,:,:-1] 
     max_probs, max_classes = probabilities.max(-1)
-    keep_mask = max_probs > 0.8
+    
+    # OLD: Higher confidence threshold (0.8)
+    # keep_mask = max_probs > 0.8
+    
+    # NEW: Lower confidence threshold for newly trained model (adjust as needed)
+    keep_mask = max_probs > 0.5  # Try 0.5, 0.6, or 0.7 depending on your model's performance
 
     batch_indices, query_indices = torch.where(keep_mask) 
 
@@ -96,6 +115,11 @@ while cap.isOpened():
 
     # Calculate FPS
     frame_count += 1
+    
+    # Add FPS and detection count to frame
+    fps_text = f"Detections: {len(detections)}"
+    cv2.putText(frame, fps_text, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2, cv2.LINE_AA)
+    
     if frame_count % 30 == 0:  # Log every 30 frames
         elapsed_time = time.time() - fps_start_time
         fps = 30 / elapsed_time
