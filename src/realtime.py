@@ -8,14 +8,23 @@ from utils.setup import get_classes, get_colors
 from utils.logger import get_logger
 from utils.rich_handlers import DetectionHandler, create_detection_live_display
 import sys
-import time 
+import time
+import argparse
+import os
+import glob
 
+
+# Parse command line arguments
+parser = argparse.ArgumentParser(description='Real-time sign language detection')
+parser.add_argument('--pretrained', type=int, default=1, choices=[0, 1],
+                    help='0: Use pretrained 3-class model, 1: Use latest 7-class checkpoint (default: 1)')
+args = parser.parse_args()
 
 # Initialize logger and handlers
 logger = get_logger("realtime")
 detection_handler = DetectionHandler()
 
-logger.print_banner()
+# logger.print_banner()
 logger.realtime("Initializing real-time sign language detection...")
 
 # Device configuration
@@ -37,21 +46,30 @@ transforms = A.Compose(
         ]
     )
 
-# OLD: 3 classes (hello, iloveyou, thankyou)
-# model = DETR(num_classes=3)
-# model.load_pretrained_from_hf('MagicAyyub/signdetr-pretrained', '4426_model.pt', device=device)
+# Configure model based on arguments
+if args.pretrained == 0:
+    # Use pretrained 3-class model
+    num_classes = 3
+    checkpoint_path = 'pretrained/4426_model.pt'
+    logger.info(f"Using pretrained 3-class model: {checkpoint_path}")
+else:
+    # Use latest checkpoint for 7-class model
+    num_classes = 7
+    # Find the latest checkpoint
+    checkpoint_files = glob.glob('checkpoints/*_model.pt')
+    if checkpoint_files:
+        # Extract epoch numbers and find the maximum
+        epochs = [int(os.path.basename(f).split('_')[0]) for f in checkpoint_files]
+        latest_epoch = max(epochs)
+        checkpoint_path = f'checkpoints/{latest_epoch}_model.pt'
+        logger.info(f"Using latest 7-class checkpoint: {checkpoint_path} (epoch {latest_epoch})")
+    else:
+        logger.error("No checkpoint files found in checkpoints/")
+        sys.exit(1)
 
-# NEW: 7 classes (hello, iloveyou, thankyou, eat, help, no, yes)
-# model = DETR(num_classes=7)
-# checkpoint_path = 'checkpoints/99_model.pt'  # Change this to the epoch you want to use
-# logger.info(f"Loading checkpoint: {checkpoint_path}")
-# model.load_state_dict(load(checkpoint_path, map_location=device, weights_only=False))
-
-# TEST: Using pretrained 3-class model to verify camera works
-model = DETR(num_classes=3)
-checkpoint_path = 'pretrained/4426_model.pt'
-logger.info(f"Loading checkpoint: {checkpoint_path}")
+model = DETR(num_classes=num_classes)
 model.load_state_dict(load(checkpoint_path, map_location=device, weights_only=False))
+
 
 model.to(device)
 model.eval()
