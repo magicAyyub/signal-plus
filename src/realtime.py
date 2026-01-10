@@ -50,25 +50,28 @@ transforms = A.Compose(
 if args.pretrained == 0:
     # Use pretrained 3-class model
     num_classes = 3
-    checkpoint_path = 'pretrained/4426_model.pt'
-    logger.info(f"Using pretrained 3-class model: {checkpoint_path}")
+    model = DETR(num_classes=num_classes)
+    model.load_pretrained_from_hf('MagicAyyub/signdetr-pretrained', '4426_model.pt', device=device)
 else:
     # Use latest checkpoint for 7-class model
     num_classes = 7
-    # Find the latest checkpoint
+    model = DETR(num_classes=num_classes)
+    
+    # Find the latest checkpoint locally
     checkpoint_files = glob.glob('checkpoints/*_model.pt')
+    
     if checkpoint_files:
         # Extract epoch numbers and find the maximum
         epochs = [int(os.path.basename(f).split('_')[0]) for f in checkpoint_files]
         latest_epoch = max(epochs)
         checkpoint_path = f'checkpoints/{latest_epoch}_model.pt'
-        logger.info(f"Using latest 7-class checkpoint: {checkpoint_path} (epoch {latest_epoch})")
+        logger.info(f"Loading checkpoint: {checkpoint_path} (epoch {latest_epoch})")
+        model.load_state_dict(load(checkpoint_path, map_location=device, weights_only=False))
     else:
-        logger.error("No checkpoint files found in checkpoints/")
-        sys.exit(1)
+        # No local checkpoint, download from HF
+        logger.info("No local checkpoint found, downloading from Hugging Face...")
+        model.load_pretrained_from_hf('MagicAyyub/signdetr-7classes', '1560_model.pt', device=device)
 
-model = DETR(num_classes=num_classes)
-model.load_state_dict(load(checkpoint_path, map_location=device, weights_only=False))
 
 
 model.to(device)
